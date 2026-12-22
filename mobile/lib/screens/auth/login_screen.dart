@@ -72,10 +72,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: CircleAvatar(
                       radius: 30,
                       backgroundColor: AppColors.primary,
-                      child: SheepHoofIcon(
-                        color: Colors.white,
-                        size: 28,
-                      ),
+                      child: SheepHoofIcon(color: Colors.white, size: 28),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -198,7 +195,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         'Pas encore de compte ?',
                         style: TextStyle(color: AppColors.textSecondary),
                       ),
-                        TextButton(
+                      TextButton(
                         onPressed: () => context.go('/register'),
                         child: const Text(
                           'Créer un compte',

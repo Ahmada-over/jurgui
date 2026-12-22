@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,10 +7,14 @@ import '../../core/constants/colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/error_retry_card.dart';
 import '../../core/widgets/sheep_hoof_icon.dart';
+import '../../core/widgets/sheep_lamb_icon.dart';
+import '../../core/widgets/shimmer_box.dart';
 import '../../models/dashboard.dart';
+import '../../models/expense.dart';
 import '../../models/reproduction.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dashboard_provider.dart';
+import '../../providers/expenses_provider.dart';
 import '../../providers/reproduction_provider.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -48,6 +53,8 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboardAsync = ref.watch(dashboardProvider);
     final pregnanciesAsync = ref.watch(pregnanciesProvider);
+    final expensesAsync = ref.watch(expensesProvider);
+    final readNotifIds = ref.watch(readNotificationsProvider);
     final authState = ref.watch(authProvider);
     final userName = authState.user?['full_name'] ?? 'Administrateur';
     final effectiveBirths = _mergeActiveBirths(
@@ -55,167 +62,292 @@ class DashboardScreen extends ConsumerWidget {
       pregnanciesAsync.value,
     );
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          color: AppColors.primaryAccent,
-          onRefresh: () async {
-            ref.invalidate(pregnanciesProvider);
-            return ref.refresh(dashboardProvider);
-          },
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              // En-tête avec identité couleur & cloche de notifications
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          gradient: AppColors.heroGradient,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: AppColors.softShadow,
-                        ),
-                        child: const Center(
-                          child: SheepHoofIcon(
-                            color: AppColors.gold,
-                            size: 24,
+    final now = DateTime.now();
+    final currentMonthExpenses = (expensesAsync.value ?? const <Expense>[])
+        .where(
+          (e) =>
+              e.expenseDate.year == now.year &&
+              e.expenseDate.month == now.month,
+        )
+        .fold<double>(0.0, (sum, e) => sum + e.amountCfa);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            color: AppColors.primaryAccent,
+            onRefresh: () async {
+              ref.invalidate(pregnanciesProvider);
+              ref.invalidate(expensesProvider);
+              return ref.refresh(dashboardProvider);
+            },
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                // En-tête avec identité couleur & cloche de notifications
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            gradient: AppColors.heroGradient,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: AppColors.softShadow,
+                          ),
+                          child: const Center(
+                            child: SheepHoofIcon(
+                              color: AppColors.gold,
+                              size: 24,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Jur-gui',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Jur-gui',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                            ),
-                            Text(
-                              'Bonjour, $userName',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondary,
+                              Text(
+                                'Bonjour, $userName',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      _buildNotificationBellButton(
-                        context,
-                        dashboardAsync.value,
-                        effectiveBirths,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Contenu
-              dashboardAsync.when(
-                loading: () => const SliverFillRemaining(
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: AppColors.primaryAccent,
+                        _buildNotificationBellButton(
+                          context,
+                          ref,
+                          dashboardAsync.value,
+                          effectiveBirths,
+                          readNotifIds,
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                error: (err, _) => SliverFillRemaining(
-                  child: ErrorRetryCard(
-                    message: 'Impossible de charger l\'aperçu : $err',
-                    onRetry: () => ref.refresh(dashboardProvider),
+
+                // Contenu
+                dashboardAsync.when(
+                  loading: () => SliverToBoxAdapter(
+                    child: _buildDashboardShimmer(),
                   ),
-                ),
-                data: (data) => SliverList(
-                  delegate: SliverChildListDelegate([
-                    // 1. BANDEAU FERME & ALERTE DU JOUR
-                    _buildFarmAlertBanner(context, data, effectiveBirths),
-                    const SizedBox(height: 16),
-
-                    // 2. TROIS BOUTONS D'ACTION FIXES (pas de défilement, sans Profil)
-                    _buildFixedQuickActions(context),
-                    const SizedBox(height: 24),
-
-                    // 3. QUATRE TUILES OPÉRATIONNELLES (avec états réels et écrans branchés)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _buildOperationalGrid(
+                  error: (err, _) => SliverFillRemaining(
+                    child: ErrorRetryCard(
+                      message: 'Impossible de charger l\'aperçu : $err',
+                      onRetry: () => ref.refresh(dashboardProvider),
+                    ),
+                  ),
+                  data: (data) => SliverList(
+                    delegate: SliverChildListDelegate([
+                      // 1. BANDEAU FERME & ALERTE DU JOUR
+                      _buildFarmAlertBanner(
                         context,
                         data,
                         effectiveBirths,
+                        readNotifIds,
                       ),
-                    ),
-                    const SizedBox(height: 24),
+                      const SizedBox(height: 16),
 
-                    // 4. MISES BAS & GESTATIONS SUIVIES
-                    if (effectiveBirths.isNotEmpty) ...[
+                      // 2. TROIS BOUTONS D'ACTION FIXES (pas de défilement, sans Profil)
+                      _buildFixedQuickActions(context),
+                      const SizedBox(height: 24),
+
+                      // 3. QUATRE TUILES OPÉRATIONNELLES (avec Dépenses du Mois)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _buildUpcomingBirthsSection(
+                        child: _buildOperationalGrid(
                           context,
+                          data,
                           effectiveBirths,
+                          currentMonthExpenses,
                         ),
                       ),
                       const SizedBox(height: 24),
-                    ],
 
-                    // 5. RÉPARTITION PAR RACE
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _buildBreedBreakdownSection(data),
-                    ),
-                    const SizedBox(height: 24),
+                      // 4. MISES BAS & GESTATIONS SUIVIES
+                      if (effectiveBirths.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _buildUpcomingBirthsSection(
+                            context,
+                            effectiveBirths,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
 
-                    // 6. CAPACITÉ DES ENCLOS
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _buildSectorsSection(data.sectors),
-                    ),
-                    const SizedBox(height: 36),
-                  ]),
+                      // 5. RÉPARTITION PAR RACE (LADOUM)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildBreedBreakdownSection(data),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // 6. CAPACITÉ DES ENCLOS
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildSectorsSection(data.sectors),
+                      ),
+                      const SizedBox(height: 36),
+                    ]),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  /// Squelette Shimmer fidèle à la structure de la page d'accueil
+  Widget _buildDashboardShimmer() {
+    return ShimmerContainer(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. Squelette Bandeau Ferme & Alerte
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: AppColors.divider),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      ShimmerBox(width: 210, height: 22, borderRadius: 8),
+                      ShimmerBox(width: 26, height: 26, borderRadius: 8),
+                    ],
+                  ),
+                  SizedBox(height: 14),
+                  ShimmerBox(
+                    width: double.infinity,
+                    height: 48,
+                    borderRadius: 16,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 2. Squelette des 3 boutons d'action rapide
+            const Row(
+              children: [
+                Expanded(
+                  child: ShimmerBox(height: 76, borderRadius: 18),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: ShimmerBox(height: 76, borderRadius: 18),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: ShimmerBox(height: 76, borderRadius: 18),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // 3. Squelette Indicateurs Opérationnels (Grille 2x2)
+            const ShimmerBox(width: 190, height: 22, borderRadius: 8),
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Expanded(
+                  child: ShimmerBox(height: 126, borderRadius: 22),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: ShimmerBox(height: 126, borderRadius: 22),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Expanded(
+                  child: ShimmerBox(height: 126, borderRadius: 22),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: ShimmerBox(height: 126, borderRadius: 22),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // 4. Squelette Standard Génétique & Capacité des Enclos
+            const ShimmerBox(
+              width: double.infinity,
+              height: 118,
+              borderRadius: 24,
+            ),
+            const SizedBox(height: 20),
+            const ShimmerBox(
+              width: double.infinity,
+              height: 160,
+              borderRadius: 24,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Cloche de notifications en haut à droite avec pastille vive pour attirer l'attention
+  /// (Les notifications déjà lues disparaissent du compteur et de la liste)
   Widget _buildNotificationBellButton(
     BuildContext context,
+    WidgetRef ref,
     DashboardData? data,
     List<UpcomingBirth> effectiveBirths,
+    Set<String> readNotifIds,
   ) {
-    final saturatedCount = data?.sectors
-            .where(
-              (s) =>
-                  s.isOvercrowded ||
-                  (s.capacity > 0 && s.occupancy >= s.capacity),
-            )
-            .length ??
-        0;
-    final birthAlertsCount = effectiveBirths.isNotEmpty
-        ? effectiveBirths.length
-        : (data?.activePregnancies ?? 0);
-    final totalAlerts = birthAlertsCount + saturatedCount;
+    final unreadBirths = effectiveBirths
+        .where((b) => !readNotifIds.contains('birth_${b.pregnancyId}'))
+        .toList();
+    final unreadSectors = (data?.sectors ?? const <SectorStat>[])
+        .where(
+          (s) =>
+              (s.isOvercrowded ||
+                  (s.capacity > 0 && s.occupancy >= s.capacity)) &&
+              !readNotifIds.contains('sector_${s.sectorId}'),
+        )
+        .toList();
+    final totalAlerts = unreadBirths.length + unreadSectors.length;
     final hasUrgent =
-        effectiveBirths.any((b) => b.daysLeft <= 7) || saturatedCount > 0;
+        unreadBirths.any((b) => b.daysLeft <= 7) || unreadSectors.isNotEmpty;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -275,15 +407,15 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  /// Feuille modale des notifications utilisant les couleurs vives de l'accueil
+  /// Feuille modale des notifications : toute notification lue disparaît immédiatement
   void _showNotificationsSheet(
     BuildContext context,
     DashboardData? data,
     List<UpcomingBirth> effectiveBirths,
   ) {
-    final births = [...effectiveBirths]
+    final allBirths = [...effectiveBirths]
       ..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
-    final saturatedSectors = (data?.sectors ?? <SectorStat>[])
+    final allSaturatedSectors = (data?.sectors ?? <SectorStat>[])
         .where(
           (s) =>
               s.isOvercrowded || (s.capacity > 0 && s.occupancy >= s.capacity),
@@ -298,225 +430,324 @@ class DashboardScreen extends ConsumerWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.divider,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
+        return Consumer(
+          builder: (sheetCtx, ref, _) {
+            final readIds = ref.watch(readNotificationsProvider);
+            final births = allBirths
+                .where((b) => !readIds.contains('birth_${b.pregnancyId}'))
+                .toList();
+            final saturatedSectors = allSaturatedSectors
+                .where((s) => !readIds.contains('sector_${s.sectorId}'))
+                .toList();
+            final allCurrentIds = <String>[
+              ...births.map((b) => 'birth_${b.pregnancyId}'),
+              ...saturatedSectors.map((s) => 'sector_${s.sectorId}'),
+            ];
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        gradient: AppColors.goldGradient,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        LucideIcons.bellRing,
-                        color: Colors.white,
-                        size: 20,
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.divider,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Notifications & Alertes',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'Suivi en temps réel du cheptel et des mises bas',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                if (births.isEmpty && saturatedSectors.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryContainer,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Row(
+                    const SizedBox(height: 16),
+                    Row(
                       children: [
-                        Icon(
-                          LucideIcons.circleCheck,
-                          color: AppColors.primaryAccent,
-                          size: 22,
-                        ),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Aucune alerte en attente. Tout le cheptel est calme.',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            gradient: AppColors.goldGradient,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            LucideIcons.bellRing,
+                            color: Colors.white,
+                            size: 20,
                           ),
                         ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Notifications & Alertes',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                'Touchez une notification pour la marquer comme lue',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (allCurrentIds.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () {
+                              ref
+                                  .read(readNotificationsProvider.notifier)
+                                  .markAllAsRead(allCurrentIds);
+                            },
+                            icon: const Icon(LucideIcons.checkCheck, size: 16),
+                            label: const Text(
+                              'Tout lu',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
-                  )
-                else ...[
-                  ...births.map((b) {
-                    final isUrgent = b.daysLeft <= 7;
-                    final accent = isUrgent
-                        ? const Color(0xFFC2410C)
-                        : AppColors.goldDark;
-                    final bg = isUrgent
-                        ? const Color(0xFFFFF7ED)
-                        : AppColors.goldLight;
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: bg,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: accent.withValues(alpha: 0.35),
+                    const SizedBox(height: 18),
+                    if (births.isEmpty && saturatedSectors.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryContainer,
+                          borderRadius: BorderRadius.circular(18),
                         ),
-                      ),
-                      child: ListTile(
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          context.go('/reproduction');
-                        },
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
+                        child: const Row(
+                          children: [
+                            Icon(
+                              LucideIcons.circleCheck,
+                              color: AppColors.primaryAccent,
+                              size: 22,
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Toutes les notifications ont été lues. Tout le cheptel est calme.',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        leading: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            LucideIcons.baby,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                        ),
-                        title: Text(
-                          'Mise bas — Brebis ${b.femaleId}',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Terme prévu le ${b.expectedDate}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        trailing: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isUrgent ? AppColors.danger : accent,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            b.daysLeft <= 0 ? 'Aujourd\'hui' : 'J-${b.daysLeft}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                      )
+                    else ...[
+                      ...births.map((b) {
+                        final notifKey = 'birth_${b.pregnancyId}';
+                        final isUrgent = b.daysLeft <= 7;
+                        final accent = isUrgent
+                            ? const Color(0xFFC2410C)
+                            : AppColors.goldDark;
+                        final bg = isUrgent
+                            ? const Color(0xFFFFF7ED)
+                            : AppColors.goldLight;
+                        return Dismissible(
+                          key: ValueKey(notifKey),
+                          onDismissed: (_) {
+                            ref
+                                .read(readNotificationsProvider.notifier)
+                                .markAsRead(notifKey);
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: bg,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: ListTile(
+                                onTap: () {
+                                  ref
+                                      .read(readNotificationsProvider.notifier)
+                                      .markAsRead(notifKey);
+                                  Navigator.pop(sheetCtx);
+                                  context.go('/reproduction');
+                                },
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                leading: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: accent,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const SheepLambIcon(
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                ),
+                                title: Text(
+                                  'Mise bas — Brebis ${b.femaleId}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Terme prévu le ${b.expectedDate}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isUrgent
+                                            ? AppColors.danger
+                                            : accent,
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        b.daysLeft <= 0
+                                            ? 'Aujourd\'hui'
+                                            : 'J-${b.daysLeft}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'Marquer comme lu',
+                                      icon: Icon(
+                                        LucideIcons.check,
+                                        size: 18,
+                                        color: accent,
+                                      ),
+                                      onPressed: () {
+                                        ref
+                                            .read(
+                                              readNotificationsProvider
+                                                  .notifier,
+                                            )
+                                            .markAsRead(notifKey);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    );
-                  }),
-                  ...saturatedSectors.map(
-                    (s) => Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.danger.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: AppColors.danger.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: ListTile(
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          context.go('/animals');
-                        },
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        leading: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.danger,
-                            borderRadius: BorderRadius.circular(12),
+                        );
+                      }),
+                      ...saturatedSectors.map((s) {
+                        final notifKey = 'sector_${s.sectorId}';
+                        return Dismissible(
+                          key: ValueKey(notifKey),
+                          onDismissed: (_) {
+                            ref
+                                .read(readNotificationsProvider.notifier)
+                                .markAsRead(notifKey);
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.danger.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: AppColors.danger.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: ListTile(
+                                onTap: () {
+                                  ref
+                                      .read(readNotificationsProvider.notifier)
+                                      .markAsRead(notifKey);
+                                  Navigator.pop(sheetCtx);
+                                  context.go('/animals');
+                                },
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                leading: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.danger,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    LucideIcons.doorOpen,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                ),
+                                title: Text(
+                                  'Enclos saturé : ${s.sectorName}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Occupation : ${s.occupancy} / ${s.capacity} places',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                trailing: IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Marquer comme lu',
+                                  icon: const Icon(
+                                    LucideIcons.check,
+                                    color: AppColors.danger,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    ref
+                                        .read(
+                                          readNotificationsProvider.notifier,
+                                        )
+                                        .markAsRead(notifKey);
+                                  },
+                                ),
+                              ),
+                            ),
                           ),
-                          child: const Icon(
-                            LucideIcons.doorOpen,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                        ),
-                        title: Text(
-                          'Enclos saturé : ${s.sectorName}',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Occupation : ${s.occupancy} / ${s.capacity} places',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        trailing: const Icon(
-                          LucideIcons.chevronRight,
-                          color: AppColors.danger,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -527,19 +758,25 @@ class DashboardScreen extends ConsumerWidget {
     BuildContext context,
     DashboardData data,
     List<UpcomingBirth> effectiveBirths,
+    Set<String> readNotifIds,
   ) {
-    final sortedBirths = [...effectiveBirths]
+    final sortedBirths = effectiveBirths
+        .where((b) => !readNotifIds.contains('birth_${b.pregnancyId}'))
+        .toList()
       ..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
     final urgentBirth = sortedBirths.isNotEmpty ? sortedBirths.first : null;
     final saturatedSector = data.sectors
         .where(
           (s) =>
-              s.isOvercrowded || (s.capacity > 0 && s.occupancy >= s.capacity),
+              (s.isOvercrowded ||
+                  (s.capacity > 0 && s.occupancy >= s.capacity)) &&
+              !readNotifIds.contains('sector_${s.sectorId}'),
         )
         .firstOrNull;
 
     String alertText;
-    IconData alertIcon;
+    IconData? alertIcon;
+    Widget? customAlertIcon;
     Color alertIconColor;
     VoidCallback? onAlertTap;
     bool hasAlert = true;
@@ -549,8 +786,8 @@ class DashboardScreen extends ConsumerWidget {
       alertText = days <= 0
           ? 'Mise bas aujourd\'hui — Brebis ${urgentBirth.femaleId}'
           : 'Mise bas dans $days jour${days > 1 ? "s" : ""} — Brebis ${urgentBirth.femaleId}';
-      alertIcon = LucideIcons.baby;
       alertIconColor = const Color(0xFFC2410C);
+      customAlertIcon = SheepLambIcon(size: 18, color: alertIconColor);
       onAlertTap = () => context.go('/reproduction');
     } else if (saturatedSector != null) {
       alertText =
@@ -660,11 +897,13 @@ class DashboardScreen extends ConsumerWidget {
                               : Colors.white.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(
-                          alertIcon,
-                          size: 18,
-                          color: hasAlert ? alertIconColor : Colors.white,
-                        ),
+                        child:
+                            customAlertIcon ??
+                            Icon(
+                              alertIcon,
+                              size: 18,
+                              color: hasAlert ? alertIconColor : Colors.white,
+                            ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -722,7 +961,10 @@ class DashboardScreen extends ConsumerWidget {
           const SizedBox(width: 10),
           Expanded(
             child: _buildFixedActionButton(
-              icon: LucideIcons.baby,
+              customIcon: const SheepLambIcon(
+                size: 18,
+                color: Color(0xFFC2410C),
+              ),
               label: 'Mise bas',
               color: const Color(0xFFC2410C),
               onTap: () => context.push('/reproduction/birth'),
@@ -734,7 +976,8 @@ class DashboardScreen extends ConsumerWidget {
   }
 
   Widget _buildFixedActionButton({
-    required IconData icon,
+    IconData? icon,
+    Widget? customIcon,
     required String label,
     required Color color,
     required VoidCallback onTap,
@@ -761,7 +1004,7 @@ class DashboardScreen extends ConsumerWidget {
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 18, color: color),
+                child: customIcon ?? Icon(icon, size: 18, color: color),
               ),
               const SizedBox(height: 6),
               Text(
@@ -786,11 +1029,15 @@ class DashboardScreen extends ConsumerWidget {
     BuildContext context,
     DashboardData data,
     List<UpcomingBirth> effectiveBirths,
+    double currentMonthExpensesCfa,
   ) {
     final hasSaturatedSector = data.sectors.any(
       (s) => s.isOvercrowded || (s.capacity > 0 && s.occupancy >= s.capacity),
     );
     final hasImminentBirth = effectiveBirths.any((b) => b.daysLeft <= 7);
+    final formattedMonthExp = currentMonthExpensesCfa >= 1000
+        ? '${(currentMonthExpensesCfa / 1000).toStringAsFixed(0)}k'
+        : currentMonthExpensesCfa.toStringAsFixed(0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -808,7 +1055,7 @@ class DashboardScreen extends ConsumerWidget {
           children: [
             Expanded(
               child: _buildStatTile(
-                title: 'Cheptel Actif',
+                title: 'Cheptel Ladoum',
                 value: '${data.totalActiveAnimals}',
                 unit: 'têtes',
                 customIcon: const SheepHoofIcon(
@@ -816,7 +1063,7 @@ class DashboardScreen extends ConsumerWidget {
                   color: AppColors.primaryAccent,
                 ),
                 accentColor: AppColors.primaryAccent,
-                badgeText: data.totalActiveAnimals > 0 ? 'Recensé' : 'Vide',
+                badgeText: data.totalActiveAnimals > 0 ? 'Ladoum' : 'Vide',
                 isAlert: false,
                 onTap: () => context.go('/animals'),
               ),
@@ -827,7 +1074,10 @@ class DashboardScreen extends ConsumerWidget {
                 title: 'Gestations',
                 value: '${data.activePregnancies}',
                 unit: 'suivies',
-                icon: LucideIcons.heart,
+                customIcon: const SheepLambIcon(
+                  size: 20,
+                  color: AppColors.goldDark,
+                ),
                 accentColor: AppColors.goldDark,
                 badgeText: hasImminentBirth
                     ? 'Imminent'
@@ -839,15 +1089,34 @@ class DashboardScreen extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 12),
-        _buildStatTile(
-          title: 'Enclos & Secteurs',
-          value: '${data.sectors.length}',
-          unit: 'enclos actifs',
-          icon: LucideIcons.layoutGrid,
-          accentColor: AppColors.info,
-          badgeText: hasSaturatedSector ? 'Saturé' : 'Calme',
-          isAlert: hasSaturatedSector,
-          onTap: () => context.go('/animals'),
+        Row(
+          children: [
+            Expanded(
+              child: _buildStatTile(
+                title: 'Enclos & Secteurs',
+                value: '${data.sectors.length}',
+                unit: 'enclos',
+                icon: LucideIcons.layoutGrid,
+                accentColor: AppColors.info,
+                badgeText: hasSaturatedSector ? 'Saturé' : 'Calme',
+                isAlert: hasSaturatedSector,
+                onTap: () => context.go('/animals'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildStatTile(
+                title: 'Dépenses du Mois',
+                value: formattedMonthExp,
+                unit: 'FCFA',
+                icon: LucideIcons.wallet,
+                accentColor: const Color(0xFFB45309),
+                badgeText: 'Gérer',
+                isAlert: false,
+                onTap: () => context.go('/expenses'),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -1104,6 +1373,20 @@ class DashboardScreen extends ConsumerWidget {
   }
 
   Widget _buildBreedBreakdownSection(DashboardData data) {
+    final ladoumEntries = data.byBreed.entries
+        .where(
+          (e) =>
+              e.key.toLowerCase().trim() == 'ladoum' ||
+              (e.key.toLowerCase().contains('ladoum') &&
+                  !e.key.toLowerCase().contains('métis') &&
+                  !e.key.toLowerCase().contains('metis')),
+        )
+        .toList();
+    final effectiveEntries = ladoumEntries.isNotEmpty
+        ? ladoumEntries
+        : [MapEntry('Ladoum', data.totalActiveAnimals)];
+    final totalLadoum = effectiveEntries.fold<int>(0, (s, e) => s + e.value);
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1119,7 +1402,7 @@ class DashboardScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Répartition Génétique',
+                'Standard Génétique (Ladoum)',
                 style: TextStyle(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w700,
@@ -1127,7 +1410,7 @@ class DashboardScreen extends ConsumerWidget {
                 ),
               ),
               Text(
-                '${data.totalActiveAnimals} animaux',
+                '$totalLadoum têtes',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -1137,12 +1420,10 @@ class DashboardScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          ...data.byBreed.entries.map((entry) {
+          ...effectiveEntries.map((entry) {
             final color = Formatters.getBreedColor(entry.key);
             final count = entry.value;
-            final ratio = data.totalActiveAnimals > 0
-                ? (count / data.totalActiveAnimals)
-                : 0.0;
+            final ratio = totalLadoum > 0 ? (count / totalLadoum) : 1.0;
             final percent = (ratio * 100).toStringAsFixed(0);
 
             return Padding(

@@ -88,7 +88,11 @@ class _AddAnimalScreenState extends ConsumerState<AddAnimalScreen> {
 
   void _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedBreedId == null) {
+    final breeds = ref.read(breedsProvider).value;
+    final effectiveBreedId =
+        _selectedBreedId ??
+        (breeds != null && breeds.isNotEmpty ? breeds.first.id : null);
+    if (effectiveBreedId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Veuillez sélectionner une race')),
       );
@@ -105,7 +109,7 @@ class _AddAnimalScreenState extends ConsumerState<AddAnimalScreen> {
             ? null
             : _tagController.text.trim(),
         'photo_url': _photoDataUrl,
-        'breed_id': _selectedBreedId,
+        'breed_id': effectiveBreedId,
         'sex': _selectedSex,
         'birth_date': _selectedBirthDate != null
             ? _formatIsoDate(_selectedBirthDate!)
@@ -348,12 +352,15 @@ class _AddAnimalScreenState extends ConsumerState<AddAnimalScreen> {
                     const SizedBox(height: 12),
                     breedsAsync.when(
                       data: (breeds) {
+                        final defaultBreedId =
+                            _selectedBreedId ??
+                            (breeds.isNotEmpty ? breeds.first.id : null);
                         return DropdownButtonFormField<int>(
-                          initialValue: _selectedBreedId,
+                          initialValue: defaultBreedId,
                           isExpanded: true,
                           decoration: const InputDecoration(
-                            labelText: 'Race ovine *',
-                            prefixIcon: Icon(LucideIcons.folders),
+                            labelText: 'Race ovine (Ladoum) *',
+                            prefixIcon: Icon(LucideIcons.award),
                           ),
                           items: breeds.map((b) {
                             return DropdownMenuItem<int>(

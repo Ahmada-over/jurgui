@@ -40,11 +40,26 @@ async def list_expenses(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    query = select(Expense).order_by(Expense.expense_date.desc())
+    query = select(Expense).order_by(Expense.expense_date.desc(), Expense.id.desc())
     if category:
         query = query.where(Expense.category == category)
     res = await db.execute(query)
     return [ExpenseOut.model_validate(e) for e in res.scalars().all()]
+
+
+@router.delete("/expenses/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_expense(
+    expense_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    res = await db.execute(select(Expense).where(Expense.id == expense_id))
+    expense = res.scalars().first()
+    if not expense:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dépense introuvable")
+    await db.delete(expense)
+    await db.commit()
+    return None
 
 
 @router.post("/revenues", response_model=RevenueOut, status_code=status.HTTP_201_CREATED)

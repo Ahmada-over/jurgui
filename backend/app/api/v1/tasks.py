@@ -92,10 +92,26 @@ async def list_notifications(
     query = (
         select(Notification)
         .where(
-            (Notification.target_user_id == current_user.id) | (Notification.target_user_id.is_(None))
+            ((Notification.target_user_id == current_user.id) | (Notification.target_user_id.is_(None)))
+            & (Notification.is_read == False)  # noqa: E712
         )
         .order_by(Notification.sent_at.desc())
         .limit(50)
     )
     res = await db.execute(query)
     return [NotificationOut.model_validate(n) for n in res.scalars().all()]
+
+
+@router.put("/notifications/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_notification_read(
+    notification_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    res = await db.execute(select(Notification).where(Notification.id == notification_id))
+    notif = res.scalars().first()
+    if not notif:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification introuvable")
+    notif.is_read = True
+    await db.commit()
+    return None

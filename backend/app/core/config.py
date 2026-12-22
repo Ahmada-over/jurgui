@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     DEFAULT_GESTATION_DAYS: int = 150
     DEFAULT_CURRENCY: str = "FCFA"
     
-    # Seed data
-    INITIAL_BREEDS: List[str] = ["Ladoum", "Métisse Ladoum", "Peulh Peulh"]
+    # Seed data (Actuellement limité à la race Ladoum)
+    INITIAL_BREEDS: List[str] = ["Ladoum"]
     INITIAL_SECTORS: List[dict] = [
         {"name": "Zone Ladoum/Métis", "description": "Enclos principal réservé aux ovins Ladoum et croisés Métis", "estimated_capacity": 30},
         {"name": "Zone Peulh Peulh", "description": "Enclos réservé aux ovins de race rustique Peulh Peulh", "estimated_capacity": 40},
