@@ -27,11 +27,12 @@ class AnimalsFilter {
     String? searchQuery,
     bool clearBreed = false,
     bool clearSector = false,
+    bool clearSex = false,
   }) {
     return AnimalsFilter(
       breedId: clearBreed ? null : (breedId ?? this.breedId),
       sectorId: clearSector ? null : (sectorId ?? this.sectorId),
-      sex: sex ?? this.sex,
+      sex: clearSex ? null : (sex ?? this.sex),
       status: status ?? this.status,
       searchQuery: searchQuery ?? this.searchQuery,
     );
@@ -52,7 +53,21 @@ final animalsFilterProvider = NotifierProvider<AnimalsFilterNotifier, AnimalsFil
 final breedsProvider = FutureProvider<List<Breed>>((ref) async {
   final api = ApiClient();
   final res = await api.dio.get(ApiEndpoints.breeds);
-  return (res.data as List<dynamic>).map((b) => Breed.fromJson(b as Map<String, dynamic>)).toList();
+  final allBreeds = (res.data as List<dynamic>)
+      .map((b) => Breed.fromJson(b as Map<String, dynamic>))
+      .toList();
+  // Actuellement limité à la race Ladoum uniquement
+  final ladoumOnly = allBreeds
+      .where(
+        (b) =>
+            b.name.toLowerCase().trim() == 'ladoum' ||
+            (b.name.toLowerCase().contains('ladoum') &&
+                !b.name.toLowerCase().contains('métis') &&
+                !b.name.toLowerCase().contains('metis')),
+      )
+      .toList();
+  if (ladoumOnly.isNotEmpty) return ladoumOnly;
+  return allBreeds.isNotEmpty ? [allBreeds.first] : [];
 });
 
 final sectorsProvider = FutureProvider<List<Sector>>((ref) async {
@@ -101,6 +116,18 @@ class AnimalsListNotifier extends AsyncNotifier<List<Animal>> {
     ref.invalidate(dashboardProvider);
     ref.invalidate(sectorsProvider);
   }
+
+  /// Retire immédiatement un sujet supprimé de la liste en mémoire
+  void removeAnimal(String animalId) {
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData(current.where((a) => a.id != animalId).toList());
+    } else {
+      ref.invalidateSelf();
+    }
+    ref.invalidate(dashboardProvider);
+    ref.invalidate(sectorsProvider);
+  }
 }
 
 final animalsListProvider =
@@ -132,6 +159,18 @@ class AnimalActionsService {
   Future<Animal> updateAnimal(String animalId, Map<String, dynamic> data) async {
     final res = await _api.dio.put('${ApiEndpoints.animals}/$animalId', data: data);
     return Animal.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<void> deleteAnimal(String animalId) async {
+    try {
+      await _api.dio.delete('${ApiEndpoints.animals}/$animalId');
+    } catch (_) {
+      // Fallback si l'instance distante n'a pas encore la route DELETE
+      await _api.dio.put(
+        '${ApiEndpoints.animals}/$animalId',
+        data: {'status': 'archived'},
+      );
+    }
   }
 
   Future<AnimalMovement> moveAnimalSector(String animalId, int toSectorId, String reason) async {

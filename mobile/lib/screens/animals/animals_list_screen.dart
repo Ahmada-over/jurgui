@@ -15,13 +15,12 @@ class AnimalsListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final animalsAsync = ref.watch(animalsListProvider);
-    final breedsAsync = ref.watch(breedsProvider);
     final filter = ref.watch(animalsFilterProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Cheptel Ovin'),
+        title: const Text('Cheptel Ladoum'),
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primary,
@@ -91,49 +90,60 @@ class AnimalsListScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
 
-                // Filtres par race
-                breedsAsync.when(
-                  data: (breeds) => SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: Row(
-                      children: [
-                        _buildFilterPill(
-                          label: 'Tout le cheptel',
-                          isSelected: filter.breedId == null,
-                          onTap: () {
-                            ref
-                                .read(animalsFilterProvider.notifier)
-                                .setFilter(filter.copyWith(clearBreed: true));
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        ...breeds.map(
-                          (b) => Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: _buildFilterPill(
-                              label: b.name,
-                              isSelected: filter.breedId == b.id,
-                              onTap: () {
-                                ref
-                                    .read(animalsFilterProvider.notifier)
-                                    .setFilter(
-                                      filter.copyWith(
-                                        breedId: filter.breedId == b.id
-                                            ? null
-                                            : b.id,
-                                        clearBreed: filter.breedId == b.id,
-                                      ),
-                                    );
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                // Filtres Ladoum (Tout / Béliers / Brebis)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    children: [
+                      _buildFilterPill(
+                        label: 'Tout le cheptel Ladoum',
+                        isSelected: filter.sex == null,
+                        onTap: () {
+                          ref
+                              .read(animalsFilterProvider.notifier)
+                              .setFilter(
+                                filter.copyWith(
+                                  clearBreed: true,
+                                  clearSex: true,
+                                ),
+                              );
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterPill(
+                        label: '♂ Béliers Ladoum',
+                        isSelected: filter.sex == 'male',
+                        onTap: () {
+                          ref
+                              .read(animalsFilterProvider.notifier)
+                              .setFilter(
+                                filter.copyWith(
+                                  sex: filter.sex == 'male' ? null : 'male',
+                                  clearSex: filter.sex == 'male',
+                                  clearBreed: true,
+                                ),
+                              );
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterPill(
+                        label: '♀ Brebis Ladoum',
+                        isSelected: filter.sex == 'female',
+                        onTap: () {
+                          ref
+                              .read(animalsFilterProvider.notifier)
+                              .setFilter(
+                                filter.copyWith(
+                                  sex: filter.sex == 'female' ? null : 'female',
+                                  clearSex: filter.sex == 'female',
+                                  clearBreed: true,
+                                ),
+                              );
+                        },
+                      ),
+                    ],
                   ),
-                  loading: () => const SizedBox(height: 36),
-                  error: (e, st) => const SizedBox.shrink(),
                 ),
               ],
             ),

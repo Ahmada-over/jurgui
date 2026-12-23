@@ -49,6 +49,11 @@ class MainNavigationShell extends StatelessWidget {
                 ),
                 _buildNavItem(
                   index: 3,
+                  icon: LucideIcons.wallet,
+                  label: 'Dépenses',
+                ),
+                _buildNavItem(
+                  index: 4,
                   icon: LucideIcons.user,
                   label: 'Profil',
                 ),

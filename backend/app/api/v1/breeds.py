@@ -16,8 +16,12 @@ async def list_breeds(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    result = await db.execute(select(Breed).order_by(Breed.name))
-    return [BreedOut.model_validate(b) for b in result.scalars().all()]
+    result = await db.execute(select(Breed).where(Breed.name.ilike("Ladoum")).order_by(Breed.name))
+    breeds = result.scalars().all()
+    if not breeds:
+        all_res = await db.execute(select(Breed).order_by(Breed.name))
+        breeds = all_res.scalars().all()
+    return [BreedOut.model_validate(b) for b in breeds]
 
 
 @router.post("", response_model=BreedOut, status_code=status.HTTP_201_CREATED)

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/colors.dart';
 import '../../core/widgets/error_retry_card.dart';
+import '../../core/widgets/sheep_lamb_icon.dart';
 import '../../models/reproduction.dart';
 import '../../providers/animals_provider.dart';
 import '../../providers/dashboard_provider.dart';
@@ -137,7 +138,10 @@ class _RecordBirthScreenState extends ConsumerState<RecordBirthScreen> {
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Sélectionner la gestation *',
-                          prefixIcon: Icon(LucideIcons.baby),
+                          prefixIcon: Padding(
+                            padding: EdgeInsets.all(13),
+                            child: SheepLambIcon(size: 20),
+                          ),
                         ),
                         items: pregs.map((p) {
                           return DropdownMenuItem(
@@ -304,7 +308,10 @@ class _RecordBirthScreenState extends ConsumerState<RecordBirthScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Nom de l\'agneau',
                       hintText: 'ex: Petit Ladoum',
-                      prefixIcon: Icon(LucideIcons.baby),
+                      prefixIcon: Padding(
+                        padding: EdgeInsets.all(13),
+                        child: SheepLambIcon(size: 20),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),

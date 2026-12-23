@@ -2,7 +2,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, func
+from sqlalchemy import select, or_, func, update, delete
 from sqlalchemy.orm import selectinload, joinedload
 from app.core.database import get_db
 from app.models.animal import Animal, AnimalMovement, WeightRecord, BodyConditionRecord
@@ -208,6 +208,40 @@ async def update_animal(
     )
     res = await db.execute(query)
     return AnimalOut.model_validate(res.scalars().first())
+
+
+@router.delete("/{animal_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_animal(
+    animal_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    result = await db.execute(select(Animal).where(Animal.id == animal_id))
+    animal = result.scalars().first()
+    if not animal:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Animal introuvable")
+
+    # Unlink parent references on other animals
+    await db.execute(update(Animal).where(Animal.mother_id == animal_id).values(mother_id=None))
+    await db.execute(update(Animal).where(Animal.father_id == animal_id).values(father_id=None))
+
+    # Delete child movements, weights, and body conditions
+    await db.execute(delete(AnimalMovement).where(AnimalMovement.animal_id == animal_id))
+    await db.execute(delete(WeightRecord).where(WeightRecord.animal_id == animal_id))
+    await db.execute(delete(BodyConditionRecord).where(BodyConditionRecord.animal_id == animal_id))
+
+    try:
+        await db.delete(animal)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        # If referenced by reproduction/health history, archive so it disappears from active cheptel
+        res2 = await db.execute(select(Animal).where(Animal.id == animal_id))
+        anim2 = res2.scalars().first()
+        if anim2:
+            anim2.status = "archived"
+            await db.commit()
+    return None
 
 
 @router.post("/{animal_id}/move", response_model=AnimalMovementOut)

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/error_retry_card.dart';
+import '../../core/widgets/sheep_lamb_icon.dart';
 import '../../models/reproduction.dart';
 import '../../providers/reproduction_provider.dart';
 
@@ -50,6 +52,11 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
             pinned: true,
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
+            systemOverlayStyle: const SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: Brightness.light,
+              statusBarBrightness: Brightness.dark,
+            ),
             flexibleSpace: FlexibleSpaceBar(
               titlePadding: const EdgeInsets.fromLTRB(16, 0, 16, 56),
               title: const Text(
@@ -95,7 +102,10 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
                 data: (pregnancies) {
                   if (pregnancies.isEmpty) {
                     return _buildEmptyState(
-                      icon: LucideIcons.baby,
+                      customIcon: const SheepLambIcon(
+                        size: 40,
+                        color: AppColors.primary,
+                      ),
                       label: 'Aucune gestation en cours suivie.',
                       actionLabel: 'Enregistrer une saillie',
                       onTap: () => context.push('/reproduction/mating'),
@@ -162,15 +172,25 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
       ),
       child: Row(
         children: [
-          _buildTabPill(0, LucideIcons.baby, 'Gestations'),
-          _buildTabPill(1, LucideIcons.heart, 'Saillies'),
+          _buildTabPill(
+            0,
+            label: 'Gestations',
+            customIconBuilder: (color) => SheepLambIcon(size: 16, color: color),
+          ),
+          _buildTabPill(1, icon: LucideIcons.heart, label: 'Saillies'),
         ],
       ),
     );
   }
 
-  Widget _buildTabPill(int index, IconData icon, String label) {
+  Widget _buildTabPill(
+    int index, {
+    IconData? icon,
+    Widget Function(Color color)? customIconBuilder,
+    required String label,
+  }) {
     final isActive = _activeTab == index;
+    final fgColor = isActive ? AppColors.primary : Colors.white;
     return Expanded(
       child: GestureDetector(
         onTap: () => _tabController.animateTo(index),
@@ -185,18 +205,20 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: 15,
-                color: isActive ? AppColors.primary : Colors.white,
-              ),
+              customIconBuilder != null
+                  ? customIconBuilder(fgColor)
+                  : Icon(
+                      icon,
+                      size: 15,
+                      color: fgColor,
+                    ),
               const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: isActive ? AppColors.primary : Colors.white,
+                  color: fgColor,
                 ),
               ),
             ],
@@ -208,7 +230,8 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
 
   // --- EMPTY STATE ---
   Widget _buildEmptyState({
-    required IconData icon,
+    IconData? icon,
+    Widget? customIcon,
     required String label,
     required String actionLabel,
     required VoidCallback onTap,
@@ -223,7 +246,7 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
               color: AppColors.primaryContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 40, color: AppColors.primary),
+            child: customIcon ?? Icon(icon, size: 40, color: AppColors.primary),
           ),
           const SizedBox(height: 16),
           Text(
@@ -291,10 +314,11 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
                     color: Colors.white.withValues(alpha: 0.18),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    LucideIcons.baby,
-                    size: 26,
-                    color: Colors.white,
+                  child: const Center(
+                    child: SheepLambIcon(
+                      size: 26,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -642,7 +666,10 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildFabButton(
-            icon: LucideIcons.baby,
+            customIcon: const SheepLambIcon(
+              size: 18,
+              color: AppColors.textPrimary,
+            ),
             label: 'Mise bas',
             backgroundColor: AppColors.goldLight,
             textColor: AppColors.textPrimary,
@@ -662,7 +689,8 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
   }
 
   Widget _buildFabButton({
-    required IconData icon,
+    IconData? icon,
+    Widget? customIcon,
     required String label,
     required Color backgroundColor,
     required Color textColor,
@@ -678,7 +706,7 @@ class _ReproductionScreenState extends ConsumerState<ReproductionScreen>
         ),
         child: Row(
           children: [
-            Icon(icon, size: 17, color: textColor),
+            customIcon ?? Icon(icon, size: 17, color: textColor),
             const SizedBox(width: 6),
             Text(
               label,

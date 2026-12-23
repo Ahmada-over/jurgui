@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 
 class ApiEndpoints {
@@ -17,20 +16,11 @@ class ApiEndpoints {
     if (_envBaseUrl.isNotEmpty) {
       return _envBaseUrl;
     }
-    // En mode release (Play Store / APK sur téléphone) ou si l'URL Cloud Run est renseignée
-    if (kReleaseMode || !cloudRunBaseUrl.contains('REMPLACER')) {
+    if (kReleaseMode) {
       return cloudRunBaseUrl;
     }
-    if (kIsWeb) {
-      return 'http://127.0.0.1:8002/api/v1';
-    }
-    try {
-      if (Platform.isAndroid) {
-        // Standard Android emulator loopback
-        return 'http://10.0.2.2:8002/api/v1';
-      }
-    } catch (_) {}
-    return 'http://127.0.0.1:8002/api/v1';
+    // On a physical Android device, use `adb reverse tcp:8000 tcp:8000`.
+    return 'http://127.0.0.1:8000/api/v1';
   }
 
   // Auth
@@ -59,9 +49,10 @@ class ApiEndpoints {
   static const String vaccinations = '/health/vaccinations';
   static const String hygieneTasks = '/health/hygiene';
 
-  // Dashboard & Tasks
+  // Dashboard, Tasks & Finances
   static const String dashboard = '/dashboard/overview';
   static const String tasks = '/tasks';
   static const String notifications = '/tasks/notifications';
+  static const String expenses = '/finances/expenses';
   static const String financesSummary = '/finances/summary';
 }

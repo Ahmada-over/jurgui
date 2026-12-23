@@ -24,6 +24,23 @@ class AnimalDetailScreen extends ConsumerStatefulWidget {
 class _AnimalDetailScreenState extends ConsumerState<AnimalDetailScreen> {
   Animal? _optimisticAnimal;
 
+  @override
+  void reassemble() {
+    super.reassemble();
+    if (mounted && ModalRoute.of(context)?.isCurrent == false) {
+      final serverAnimal = ref
+          .read(animalDetailProvider(widget.animalId))
+          .value;
+      final animal = _optimisticAnimal ?? serverAnimal;
+      Navigator.of(context).pop();
+      if (animal != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _showSharePedigreeSheet(animal);
+        });
+      }
+    }
+  }
+
   void _applyOptimisticAnimal(Animal updated) {
     if (mounted) {
       setState(() => _optimisticAnimal = updated);
@@ -1033,6 +1050,120 @@ class _AnimalDetailScreenState extends ConsumerState<AnimalDetailScreen> {
     );
   }
 
+  void _confirmDeleteAnimal(Animal animal) {
+    bool isDeleting = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  LucideIcons.trash2,
+                  color: AppColors.danger,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Supprimer ce sujet ?',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Voulez-vous vraiment supprimer « ${animal.name} » (${animal.id}) du cheptel ?\nCette action retirera définitivement ce sujet de votre liste active.',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isDeleting ? null : () => Navigator.pop(ctx),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: isDeleting
+                  ? null
+                  : () async {
+                      setDialogState(() => isDeleting = true);
+                      try {
+                        await ref
+                            .read(animalActionsServiceProvider)
+                            .deleteAnimal(animal.id);
+                        ref
+                            .read(animalsListProvider.notifier)
+                            .removeAnimal(animal.id);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Sujet « ${animal.name} » supprimé du cheptel',
+                              ),
+                            ),
+                          );
+                          context.pop();
+                        }
+                      } catch (e) {
+                        setDialogState(() => isDeleting = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Erreur lors de la suppression : $e',
+                              ),
+                              backgroundColor: AppColors.danger,
+                            ),
+                          );
+                        }
+                      }
+                    },
+              icon: isDeleting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Icon(LucideIcons.trash2, size: 16),
+              label: const Text(
+                'Supprimer',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final animalAsync = ref.watch(animalDetailProvider(widget.animalId));
@@ -1044,6 +1175,11 @@ class _AnimalDetailScreenState extends ConsumerState<AnimalDetailScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
         elevation: 0,
         title: Text(
           widget.animalId,
@@ -1065,15 +1201,12 @@ class _AnimalDetailScreenState extends ConsumerState<AnimalDetailScreen> {
               tooltip: 'Modifier la fiche',
               onPressed: () => _showEditAnimalSheet(activeAnimal),
             ),
+            IconButton(
+              icon: const Icon(LucideIcons.trash2, color: Colors.white),
+              tooltip: 'Supprimer ce sujet',
+              onPressed: () => _confirmDeleteAnimal(activeAnimal),
+            ),
           ],
-          IconButton(
-            icon: const Icon(LucideIcons.refreshCw, color: Colors.white),
-            onPressed: () {
-              setState(() => _optimisticAnimal = null);
-              ref.invalidate(animalDetailProvider(widget.animalId));
-              ref.invalidate(animalGenealogyProvider(widget.animalId));
-            },
-          ),
         ],
       ),
       body: animalAsync.when(
@@ -1145,6 +1278,32 @@ class _AnimalDetailScreenState extends ConsumerState<AnimalDetailScreen> {
 
             // Historique des enclos
             _buildSectorMovementsTimeline(animal),
+            const SizedBox(height: 18),
+
+            // Bouton de suppression du sujet
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                backgroundColor: Colors.white,
+                side: BorderSide(
+                  color: AppColors.danger.withValues(alpha: 0.4),
+                  width: 1.2,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
+              onPressed: () => _confirmDeleteAnimal(animal),
+              icon: const Icon(LucideIcons.trash2, size: 18),
+              label: const Text(
+                'Supprimer ce sujet du cheptel',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
         ),
 
@@ -2022,35 +2181,46 @@ class _AnimalDetailScreenState extends ConsumerState<AnimalDetailScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'LIVRE GÉNÉALOGIQUE OVIN • DAKAR',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.gold,
-                                    letterSpacing: 0.9,
+                                const Expanded(
+                                  child: Text(
+                                    'LIVRE GÉNÉALOGIQUE OVIN • DAKAR',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.gold,
+                                      letterSpacing: 0.6,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.28),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: AppColors.gold.withValues(
-                                        alpha: 0.4,
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: AppColors.gold.withValues(
+                                          alpha: 0.4,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  child: Text(
-                                    certRef,
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
+                                    child: Text(
+                                      certRef,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ),
